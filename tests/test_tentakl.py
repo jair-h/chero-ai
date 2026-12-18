@@ -794,11 +794,34 @@ def test_mercadopago():
           "sin payment_id -> error claro (no revienta)")
 
 
+def test_gemelo_robustez():
+    print("\n[15] Gemelo — robustez con entradas extremas")
+    import numpy as np
+    p = GM.params_benchmark("retail_moda", precio_ref=150,
+                            gasto_tipico_por_canal={"Meta": 1000, "Google": 1000, "TikTok": 500})
+    mc0 = GM.monte_carlo(p, {"Meta": 0, "Google": 0, "TikTok": 0}, precio=150, n=300, seed=1)
+    check(mc0["ventas"]["p50"] >= 0 and mc0["ingresos"]["p50"] >= 0, "presupuesto 0 -> no revienta, >=0")
+    mcbig = GM.monte_carlo(p, {"Meta": 10_000_000}, precio=150, n=300, seed=1)
+    check(np.isfinite(mcbig["ventas"]["p50"]) and mcbig["ventas"]["p50"] > 0, "presupuesto gigante -> finito (satura)")
+    for pr in (0, -50, 99999):
+        _m = GM.monte_carlo(p, {"Meta": 1000}, precio=pr, n=100, seed=1)
+        check(_m["ventas"]["p10"] >= 0, f"precio {pr} -> ventas no negativas")
+    for data in ([], [{"gasto": {"Meta": -5}, "ventas": -10, "precio": -1}]):
+        _pp = GM.calibrar(data, sector="retail_moda")
+        check("canales" in _pp, "calibrar con datos vacíos/basura -> no revienta")
+    _ok, _errs = GM.validar_semanas([{"gasto": {"Meta": -1}, "ventas": 100, "precio": 10, "costo": 5}])
+    check(not _ok and len(_errs) > 0, "validar_semanas detecta gasto negativo")
+    _d, _e = GM.meta_inversa(p, objetivo=99_999_999, tipo="ingresos", precio=150, n=200, seed=1)
+    check(_e is None and _d.get("alcanzable") in (True, False), "meta_inversa objetivo imposible -> responde sin error")
+    _pe, _pe_err = GM.punto_equilibrio(10, 20, 1000)
+    check(_pe is None or _pe_err is not None, "punto_equilibrio costo>precio -> avisa (no da número falso)")
+
+
 if __name__ == "__main__":
     for _t in (test_oauth_helpers, test_token_refresh, test_ga4_report,
                test_listar_propiedades, test_stores, test_agents, test_context,
                test_gemelo, test_meta_ads, test_search_console, test_seo, test_geo,
-               test_insights, test_mercadopago):
+               test_insights, test_mercadopago, test_gemelo_robustez):
         _t()
     print("\n" + ("=" * 50))
     if _fallos:
