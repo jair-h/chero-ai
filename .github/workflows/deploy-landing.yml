@@ -1,0 +1,27 @@
+name: Deploy landing a Cloudflare
+
+# Publica la carpeta landing/ (incluye el blog) en Cloudflare cada vez que
+# cambia en main. Así el deploy es automático: push a main -> en vivo en ~1 min.
+# Requiere 2 secrets en el repo (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN   (token con permiso "Edit Cloudflare Workers")
+#   CLOUDFLARE_ACCOUNT_ID  (ID de tu cuenta de Cloudflare)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'landing/**'
+      - 'wrangler.toml'
+      - '.github/workflows/deploy-landing.yml'
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy con Wrangler
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
