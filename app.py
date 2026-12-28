@@ -63,6 +63,9 @@ from core import gemelo_ui as _gemelo_ui
 # Recomendador de plan (venta guiada por reglas)
 from core import planes_reco as _planes_reco
 
+# Publicador del blog (dashboard -> HTML estático en el repo -> Cloudflare Pages)
+from core import blog_publisher as _blog_pub
+
 # ✅ SIEMPRE PRIMERO: configuración de página
 st.set_page_config(page_title="Tentakul", page_icon="🐙", layout="wide")
 
@@ -8594,30 +8597,76 @@ if _sec_activa == "admin_dashboard":
                     except Exception as _e_bn:
                         st.error(str(_e_bn))
 
-            # 4) Blog (crear / editar / borrar)
+            # 4) Blog (crear / editar / borrar) — publica HTML estático en la web
+            def _blog_repo():
+                _tok = ""
+                try:
+                    _tok = st.secrets.get("GITHUB_TOKEN", "")
+                except Exception:
+                    _tok = ""
+                _tok = _tok or os.environ.get("GITHUB_TOKEN", "")
+                if not _tok:
+                    return None
+                return _blog_pub.GitHubRepo(_tok, "jair-h", "chero-ai", "main")
+
+            def _blog_publicar(_post, _borrar=False):
+                _repo = _blog_repo()
+                if _repo is None:
+                    st.info("💡 Guardado en la base. Para que aparezca en tentakul.com, agrega el "
+                            "secret GITHUB_TOKEN en los ajustes de la app (una sola vez).")
+                    return
+                try:
+                    _pubs = (supabase.table("blog_posts").select("*")
+                             .eq("publicado", True).order("orden").execute().data or [])
+                except Exception:
+                    _pubs = []
+                try:
+                    with st.spinner("Publicando en tentakul.com…"):
+                        _msg = _blog_pub.sincronizar(_repo, _post, _pubs, borrar=_borrar)
+                    st.success(f"🌐 {_msg} Estará en vivo en ~1 minuto.")
+                except Exception as _e_pub:
+                    st.error(f"Se guardó en la base, pero no se pudo publicar en la web: {_e_pub}")
+
             with st.expander("📝 Blog (crear, editar y borrar posts)"):
+                st.caption("Lo que crees aquí se publica solo como página real en "
+                           "tentakul.com/blog (con SEO). Tarda ~1 minuto en verse.")
                 st.markdown("**➕ Nuevo post**")
                 _c_bl1, _c_bl2 = st.columns(2)
                 _nb_lang = _c_bl1.selectbox("Idioma", ["es", "en", "pt"], key="adm_nb_lang")
                 _nb_orden = _c_bl2.number_input("Orden (menor = primero)", min_value=0, max_value=999,
                                                 value=0, key="adm_nb_orden")
-                _nb_tag = st.text_input("Etiqueta (ej. Guía, Caso, Tip)", key="adm_nb_tag")
+                _nb_tag = st.text_input("Etiqueta (ej. Métricas, Publicidad, Estrategia)", key="adm_nb_tag")
                 _nb_tit = st.text_input("Título", key="adm_nb_tit")
+                _nb_desc = st.text_input("Descripción SEO (1 línea; opcional, se genera sola si la dejas vacía)",
+                                         key="adm_nb_desc")
                 _nb_img = st.text_input("URL de imagen (opcional)", key="adm_nb_img")
-                _nb_cuerpo = st.text_area("Cuerpo (puedes usar HTML simple: <p>, <b>, <ul><li>)",
-                                          key="adm_nb_cuerpo", height=150)
+                _nb_cuerpo = st.text_area("Cuerpo (texto normal, o HTML simple: <p>, <b>, <ul><li>, <h2>)",
+                                          key="adm_nb_cuerpo", height=180)
                 _nb_pub = st.checkbox("Publicado", value=True, key="adm_nb_pub")
-                if st.button("➕ Crear post", key="adm_nb_btn"):
+                if st.button("➕ Crear y publicar", key="adm_nb_btn"):
                     if not _nb_tit.strip():
                         st.warning("Ponle un título al post.")
                     else:
                         try:
-                            supabase.table("blog_posts").insert({
+                            _slug_nb = _blog_pub.slugify(_nb_tit)
+                            try:
+                                _ex = (supabase.table("blog_posts").select("id")
+                                       .eq("slug", _slug_nb).execute().data or [])
+                                if _ex:
+                                    _slug_nb = f"{_slug_nb}-{dt.now().strftime('%m%d%H%M')}"
+                            except Exception:
+                                pass
+                            _row_nb = {
                                 "lang": _nb_lang, "tag": _nb_tag.strip(), "titulo": _nb_tit.strip(),
                                 "cuerpo": _nb_cuerpo, "imagen_url": _nb_img.strip(),
                                 "orden": int(_nb_orden), "publicado": _nb_pub,
-                            }).execute()
+                                "slug": _slug_nb, "descripcion": _nb_desc.strip(),
+                            }
+                            _ins = supabase.table("blog_posts").insert(_row_nb).execute()
+                            _post_nb = (_ins.data or [_row_nb])[0]
                             st.success("✅ Post creado")
+                            if _nb_pub:
+                                _blog_publicar(_post_nb)
                             st.rerun()
                         except Exception as _e_nb:
                             st.error(str(_e_nb))
@@ -8638,26 +8687,33 @@ if _sec_activa == "admin_dashboard":
                                     f"{'🟢 publicado' if _p.get('publicado') else '⚪ oculto'}")
                         _e_tit = st.text_input("Título", value=_p.get("titulo", "") or "", key=f"adm_e_tit_{_pid}")
                         _e_tag = st.text_input("Etiqueta", value=_p.get("tag", "") or "", key=f"adm_e_tag_{_pid}")
+                        _e_desc = st.text_input("Descripción SEO", value=_p.get("descripcion", "") or "", key=f"adm_e_desc_{_pid}")
                         _e_cuerpo = st.text_area("Cuerpo", value=_p.get("cuerpo", "") or "",
-                                                 key=f"adm_e_cuerpo_{_pid}", height=120)
+                                                 key=f"adm_e_cuerpo_{_pid}", height=140)
                         _e_img = st.text_input("Imagen URL", value=_p.get("imagen_url", "") or "", key=f"adm_e_img_{_pid}")
                         _cc1, _cc2, _cc3, _cc4 = st.columns([1, 1, 1, 1])
                         _e_orden = _cc1.number_input("Orden", min_value=0, max_value=999,
                                                      value=int(_p.get("orden", 0) or 0), key=f"adm_e_orden_{_pid}")
                         _e_pub = _cc2.checkbox("Publicado", value=bool(_p.get("publicado")), key=f"adm_e_pub_{_pid}")
-                        if _cc3.button("💾 Guardar", key=f"adm_e_save_{_pid}"):
+                        if _cc3.button("💾 Guardar y publicar", key=f"adm_e_save_{_pid}"):
                             try:
-                                supabase.table("blog_posts").update({
+                                _slug_e = (_p.get("slug") or "").strip() or _blog_pub.slugify(_e_tit)
+                                _upd = {
                                     "titulo": _e_tit.strip(), "tag": _e_tag.strip(), "cuerpo": _e_cuerpo,
                                     "imagen_url": _e_img.strip(), "orden": int(_e_orden), "publicado": _e_pub,
+                                    "descripcion": _e_desc.strip(), "slug": _slug_e,
                                     "updated_at": dt.now().isoformat(),
-                                }).eq("id", _pid).execute()
+                                }
+                                supabase.table("blog_posts").update(_upd).eq("id", _pid).execute()
+                                _post_e = {**_p, **_upd}
                                 st.success("✅ Guardado")
+                                _blog_publicar(_post_e, _borrar=(not _e_pub))
                                 st.rerun()
                             except Exception as _e_up:
                                 st.error(str(_e_up))
                         if _cc4.button("🗑 Borrar", key=f"adm_e_del_{_pid}"):
                             try:
+                                _blog_publicar(_p, _borrar=True)
                                 supabase.table("blog_posts").delete().eq("id", _pid).execute()
                                 st.success("🗑 Borrado")
                                 st.rerun()
