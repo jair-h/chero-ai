@@ -1,4 +1,4 @@
-name = "tentakul-landing"
+name = "chero-ai"
 compatibility_date = "2024-11-01"
 
 # Sitio estático: sirve los archivos de la carpeta landing/ (index, privacy, terms).

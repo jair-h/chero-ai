@@ -1,0 +1,27 @@
+name: Deploy landing (Cloudflare Pages)
+
+# Publica la carpeta landing/ (incluye el blog) en el proyecto de Cloudflare
+# Pages "tentakul" (que sirve tentakul.com) en cada push a main.
+# Requiere UN secret en el repo (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN  (token con permiso "Edit Cloudflare Workers"/Pages)
+# El Account ID no es secreto, va directo abajo.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'landing/**'
+      - '.github/workflows/deploy-landing.yml'
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy a Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: d17b5c18b5822661c83f563609be998a
+          command: pages deploy landing --project-name=tentakul --branch=main
