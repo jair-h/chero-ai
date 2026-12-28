@@ -732,6 +732,66 @@ def _semanas_desde_editor(df):
     return semanas
 
 
+def _mapear_columnas_excel(df_raw):
+    """Mapea las columnas de un Excel/CSV del usuario al esquema del editor,
+    reconociendo nombres en español e inglés. Devuelve (df_mapeado, deteccion)."""
+    import re as _re
+
+    import pandas as pd
+
+    def _norm(s):
+        return _re.sub(r"[^a-z0-9]", "", str(s).lower())
+
+    cols = {c: _norm(c) for c in df_raw.columns}
+
+    def _find(claves, excluir=()):
+        for c, n in cols.items():
+            if any(k in n for k in claves) and not any(x in n for x in excluir):
+                return c
+        return None
+
+    c_sem = _find(["semana", "fecha", "week", "date", "periodo", "mes", "dia"])
+    c_meta = _find(["meta", "facebook", "instagram", "fbads", "igads"])
+    c_goog = _find(["google", "adwords", "googleads"])
+    c_tik = _find(["tiktok", "tik"])
+    canal_any = c_meta or c_goog or c_tik
+    c_gen = None
+    if not canal_any:
+        c_gen = _find(["inversion", "inversión", "spend", "adspend", "presupuesto", "gasto", "ads", "pauta"])
+    c_ven = _find(["ventas", "sales", "revenue", "ingresos", "facturacion", "facturación", "unidades", "pedidos", "ordenes", "órdenes"])
+    c_pre = _find(["precio", "price", "ticket", "pvp"], excluir=["costo", "cost"])
+    c_cos = _find(["costo", "cost", "cogs", "coste"])
+    c_cam = _find(["campa", "campaign", "promo", "oferta", "cyber", "black"])
+
+    n = len(df_raw)
+
+    def _numcol(c):
+        if not c:
+            return [0.0] * n
+        return pd.to_numeric(df_raw[c], errors="coerce").fillna(0.0).tolist()
+
+    out = pd.DataFrame()
+    out["Semana"] = (df_raw[c_sem].astype(str).tolist() if c_sem else [f"S{i}" for i in range(1, n + 1)])
+    out["Gasto Meta"] = _numcol(c_meta) if c_meta else (_numcol(c_gen) if c_gen else [0.0] * n)
+    out["Gasto Google"] = _numcol(c_goog)
+    out["Gasto TikTok"] = _numcol(c_tik)
+    out["Ventas"] = _numcol(c_ven)
+    out["Precio"] = _numcol(c_pre)
+    out["Costo"] = _numcol(c_cos)
+    if c_cam:
+        _si = ("1", "true", "si", "sí", "x", "yes", "y", "verdadero", "campaña", "campana")
+        out["Campaña"] = df_raw[c_cam].apply(lambda v: str(v).strip().lower() in _si)
+    else:
+        out["Campaña"] = False
+
+    deteccion = {
+        "Semana/Fecha": c_sem, "Meta": c_meta, "Google": c_goog, "TikTok": c_tik,
+        "Gasto (total)": c_gen, "Ventas": c_ven, "Precio": c_pre,
+        "Costo": c_cos, "Campaña": c_cam,
+    }
+    return out, deteccion
+
+
 def _tab_datos(supabase, user_email, moneda, T, log):
     import pandas as pd
 
@@ -741,6 +801,46 @@ def _tab_datos(supabase, user_email, moneda, T, log):
                          "Así el Gemelo aprende cuánto suben tus ventas en campaña y puede proyectar las próximas.",
                          "Tick the **Campaign** box on Cyber, Black, Xmas, Mother's Day weeks, etc. "
                          "The Twin then learns your campaign uplift and can project upcoming ones."))
+
+    _key = "gemelo_df"
+
+    # ── Subir Excel/CSV (Etapa 1: Excel → plan) ──────────────────────────────
+    with st.expander("📤 " + T("Subir mi Excel/CSV de ventas (más rápido)",
+                               "Upload my sales Excel/CSV (faster)")):
+        st.caption(T("Sube tu archivo con tus semanas. Detecto estas columnas: fecha/semana, "
+                     "gasto por canal (Meta/Google/TikTok) o gasto total, ventas, precio, costo y "
+                     "campaña. Lo demás lo ignoro.",
+                     "Upload your weekly file. I detect: date/week, spend per channel or total, "
+                     "sales, price, cost and campaign. Anything else is ignored."))
+        _up = st.file_uploader(T("Archivo (.xlsx o .csv)", "File (.xlsx or .csv)"),
+                               type=["xlsx", "xls", "csv"], key="gemelo_excel_up")
+        if _up is not None:
+            try:
+                _raw = (pd.read_csv(_up) if _up.name.lower().endswith(".csv")
+                        else pd.read_excel(_up))
+                _mapeado, _detect = _mapear_columnas_excel(_raw)
+                st.markdown("**" + T("Así entendí tus columnas:", "How I read your columns:") + "**")
+                _ok_cols = " · ".join(f"{k} ← *{v}*" for k, v in _detect.items() if v)
+                st.caption(_ok_cols or T("No reconocí columnas claras; revisa los encabezados.",
+                                         "No clear columns recognized; check the headers."))
+                st.dataframe(_mapeado, use_container_width=True, height=220)
+                if st.button("✅ " + T("Usar estos datos", "Use this data"), key="gemelo_excel_usar"):
+                    _sem = _semanas_desde_editor(_mapeado)
+                    _ok, _errs = G.validar_semanas(_sem)
+                    if not _ok:
+                        st.error(T("Revisa estos valores:", "Check these values:")
+                                 + "\n\n- " + "\n- ".join(_errs[:8]))
+                    else:
+                        st.session_state[_key] = _mapeado
+                        st.session_state["gemelo_semanas"] = _sem
+                        _guardar_datos(supabase, user_email, _mapeado, log)
+                        st.success(T(f"✅ Cargué {len(_mapeado)} semanas desde tu archivo.",
+                                     f"✅ Loaded {len(_mapeado)} weeks from your file."))
+                        st.rerun()
+            except Exception as _e_xl:
+                st.error(T("No pude leer el archivo. Debe ser .xlsx o .csv con encabezados.",
+                           "Couldn't read the file. It must be .xlsx or .csv with headers.")
+                         + f"\n\n{_e_xl}")
 
     # Carga previa (sesión o Supabase)
     _key = "gemelo_df"
@@ -785,6 +885,39 @@ def _tab_datos(supabase, user_email, moneda, T, log):
         if st.button("🔄 " + T("Recargar guardados", "Reload saved"), key="gemelo_recargar", use_container_width=True):
             st.session_state.pop(_key, None)
             st.rerun()
+
+    # ── Plan recomendado (Etapa 1: Excel → plan) ─────────────────────────────
+    _sem_actual = st.session_state.get("gemelo_semanas") or _semanas_desde_editor(st.session_state[_key])
+    if G.datos_suficientes(_sem_actual):
+        st.divider()
+        st.markdown("### ✨ " + T("Plan recomendado con tus datos", "Recommended plan from your data"))
+        st.caption(T("Según TUS curvas, así repartiría tu presupuesto para vender lo máximo.",
+                     "Based on YOUR curves, this is how I'd split your budget to sell the most."))
+        _ps = [s["precio"] for s in _sem_actual if s["precio"] > 0]
+        _precio_ref = round(sum(_ps) / len(_ps), 2) if _ps else 20.0
+        _gh = max((sum(s["gasto"].values()) for s in _sem_actual), default=300.0) or 300.0
+        _cpa1, _cpa2 = st.columns([2, 1])
+        _sector_plan = _cpa1.selectbox(T("Sector", "Sector"), list(_SECTORES_LBL.keys()),
+                                       format_func=lambda k: _SECTORES_LBL[k], key="gemelo_plan_sector")
+        _presu = _cpa2.number_input(T(f"Presupuesto/sem ({moneda})", f"Budget/wk ({moneda})"),
+                                    min_value=0.0, value=float(int(_gh)), step=50.0, key="gemelo_plan_presu")
+        try:
+            _params_plan = G.calibrar(_sem_actual, _sector_plan)
+            _plan = G.distribuir_optimo(_params_plan, _presu, _precio_ref)
+            _asg = _plan["asignacion"]
+            _cols_plan = st.columns(len(_asg) + 1)
+            for _i, (_canal, _val) in enumerate(_asg.items()):
+                _cols_plan[_i].metric(_canal, f"{moneda} {_val:,.0f}")
+            _cols_plan[-1].metric(T("Ventas est./sem", "Est. sales/wk"),
+                                  f"{_plan['ventas_estimadas']:,.0f}")
+            st.caption(T(f"Ingresos estimados: {moneda} {_plan['ingresos_estimados']:,.0f}/sem "
+                         f"· precio ref. {moneda} {_precio_ref:,.2f}. Cambia el presupuesto para ver cómo se mueve.",
+                         f"Est. revenue: {moneda} {_plan['ingresos_estimados']:,.0f}/wk "
+                         f"· ref. price {moneda} {_precio_ref:,.2f}. Change the budget to see it update."))
+        except Exception as _e_plan:
+            st.caption(T("Añade más semanas con ventas y gasto para afinar el plan.",
+                         "Add more weeks with sales and spend to refine the plan."))
+            log(_e_plan)
 
 
 _DECISIONES = {
