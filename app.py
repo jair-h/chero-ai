@@ -8597,39 +8597,18 @@ if _sec_activa == "admin_dashboard":
                     except Exception as _e_bn:
                         st.error(str(_e_bn))
 
-            # 4) Blog (crear / editar / borrar) — publica HTML estático en la web
-            def _blog_repo():
-                _tok = ""
-                try:
-                    _tok = st.secrets.get("GITHUB_TOKEN", "")
-                except Exception:
-                    _tok = ""
-                _tok = _tok or os.environ.get("GITHUB_TOKEN", "")
-                if not _tok:
-                    return None
-                return _blog_pub.GitHubRepo(_tok, "jair-h", "chero-ai", "main")
-
+            # 4) Blog (crear / editar / borrar) — el sitio lo lee en vivo desde Supabase
             def _blog_publicar(_post, _borrar=False):
-                _repo = _blog_repo()
-                if _repo is None:
-                    st.info("💡 Guardado en la base. Para que aparezca en tentakul.com, agrega el "
-                            "secret GITHUB_TOKEN en los ajustes de la app (una sola vez).")
-                    return
-                try:
-                    _pubs = (supabase.table("blog_posts").select("*")
-                             .eq("publicado", True).order("orden").execute().data or [])
-                except Exception:
-                    _pubs = []
-                try:
-                    with st.spinner("Publicando en tentakul.com…"):
-                        _msg = _blog_pub.sincronizar(_repo, _post, _pubs, borrar=_borrar)
-                    st.success(f"🌐 {_msg} Estará en vivo en ~1 minuto.")
-                except Exception as _e_pub:
-                    st.error(f"Se guardó en la base, pero no se pudo publicar en la web: {_e_pub}")
+                # tentakul.com/blog lee los posts directo desde la base (Supabase),
+                # así que guardar aquí ya los deja en vivo. No hace falta ningún token.
+                if _borrar:
+                    st.caption("🌐 Quitado del sitio (se actualiza en segundos).")
+                else:
+                    st.success("🌐 ¡En vivo en tentakul.com/blog! Refresca la página para verlo.")
 
             with st.expander("📝 Blog (crear, editar y borrar posts)"):
-                st.caption("Lo que crees aquí se publica solo como página real en "
-                           "tentakul.com/blog (con SEO). Tarda ~1 minuto en verse.")
+                st.caption("Lo que creas aquí aparece solo en tentakul.com/blog al instante "
+                           "(el sitio lo lee en vivo). No necesitas configurar nada más.")
                 st.markdown("**➕ Nuevo post**")
                 _c_bl1, _c_bl2 = st.columns(2)
                 _nb_lang = _c_bl1.selectbox("Idioma", ["es", "en", "pt"], key="adm_nb_lang")

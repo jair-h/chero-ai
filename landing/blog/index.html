@@ -117,5 +117,32 @@
   </div>
   <p style="margin-top:1rem">© 2026 Tentakul · Marketing con IA para tu negocio.</p>
 </div></footer>
+
+<script>
+/* Posts creados en el Dashboard, en vivo desde Supabase (sin token) */
+(function(){
+  var SB="https://nnghwfmqdengqzugxpgd.supabase.co";
+  var KEY="sb_publishable_4d0Q3OfV-nEBypK5uqVP2Q_okWwI5Nu";
+  function esc(s){return (s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
+  function minutos(txt){var n=((txt||"").replace(/<[^>]+>/g," ").trim().split(/\s+/).filter(Boolean).length); return Math.max(1,Math.round(n/200))+" min";}
+  fetch(SB+"/rest/v1/blog_posts?select=slug,titulo,descripcion,tag,cuerpo&publicado=eq.true&lang=eq.es&order=orden.asc,created_at.desc",
+        {headers:{apikey:KEY,Authorization:"Bearer "+KEY}})
+   .then(function(r){return r.ok?r.json():[];})
+   .then(function(rows){
+     if(!rows||!rows.length) return;
+     var cards=rows.map(function(p){
+       var tag=p.tag?'<span class="tag">'+esc(p.tag)+'</span>':'';
+       var desc=esc(p.descripcion || (p.cuerpo||"").replace(/<[^>]+>/g," ").trim().slice(0,150));
+       var meta=minutos(p.cuerpo)+(p.tag?' · '+esc(p.tag):'');
+       return '<a class="post-card" href="/blog/post.html?slug='+encodeURIComponent(p.slug||"")+'">'+
+              tag+'<h3>'+esc(p.titulo)+'</h3><p>'+desc+'</p><div class="meta">'+meta+'</div></a>';
+     }).join("");
+     var all=document.querySelectorAll(".posts");
+     for(var i=0;i<all.length;i++){
+       if(all[i].innerHTML.indexOf("AUTO-POSTS")>-1){ all[i].insertAdjacentHTML("afterbegin", cards); break; }
+     }
+   }).catch(function(){});
+})();
+</script>
 </body>
 </html>
