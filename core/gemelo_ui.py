@@ -1251,6 +1251,88 @@ def _render_mapa_zonas(r, moneda, T):
     st.caption(T("🟢 conviene · 🟡 con cuidado · 🔴 pierde", "🟢 go · 🟡 careful · 🔴 loses"))
 
 
+# Referencias de embudo por canal (aprox. del sector; se reemplazan al conectar Meta/GA4)
+_EMBUDO_BENCH = {
+    "Meta":   {"cpm": 6.0,  "ctr": 0.012},
+    "Google": {"cpm": 25.0, "ctr": 0.035},
+    "TikTok": {"cpm": 4.0,  "ctr": 0.010},
+}
+
+
+def _render_embudo_marketing(r, moneda, T):
+    """Embudo de marketing: impresiones → clics → visitas → compras + CTR/CPC/CPA/ROAS.
+    Las COMPRAS se anclan a la predicción del motor (p50); la parte alta del embudo
+    se estima con referencias del sector por canal (hasta conectar Meta/GA4)."""
+    gasto = float(r.get("gasto_total", 0) or 0)
+    if gasto <= 0:
+        return
+    asign = r.get("asignacion") or {c: gasto / 3.0 for c in ("Meta", "Google", "TikTok")}
+    precio = float(r.get("precio", 0) or 0)
+    compras = max(float((r.get("ventas") or {}).get("p50", 0) or 0), 0.0)
+    ingresos = float((r.get("ingresos") or {}).get("p50", compras * precio) or 0)
+
+    impresiones = clics = 0.0
+    for canal, g in asign.items():
+        g = float(g or 0)
+        b = _EMBUDO_BENCH.get(canal, {"cpm": 8.0, "ctr": 0.012})
+        imp_c = (g / b["cpm"]) * 1000.0 if b["cpm"] > 0 else 0.0
+        impresiones += imp_c
+        clics += imp_c * b["ctr"]
+    visitas = clics * 0.9  # algunos clics no llegan a cargar la página
+
+    ctr = (clics / impresiones * 100.0) if impresiones > 0 else 0.0
+    cpc = (gasto / clics) if clics > 0 else 0.0
+    cpa = (gasto / compras) if compras > 0 else 0.0
+    roas = (ingresos / gasto) if gasto > 0 else 0.0
+    cvr = (compras / visitas * 100.0) if visitas > 0 else 0.0
+
+    st.markdown("#### 🎯 " + T("Tu embudo de marketing", "Your marketing funnel"))
+    st.caption(T("De cuánta gente te ve hasta cuántas compran. La parte alta es un estimado "
+                 "del sector; las compras salen de la predicción del Gemelo. Conecta Meta/GA4 "
+                 "para números exactos.",
+                 "From how many see you to how many buy. The top is a sector estimate; purchases "
+                 "come from the Twin's prediction. Connect Meta/GA4 for exact numbers."))
+    try:
+        import plotly.graph_objects as go
+        fig = go.Figure(go.Funnel(
+            y=[T("Impresiones", "Impressions"), T("Clics", "Clicks"),
+               T("Visitas", "Visits"), T("Compras", "Purchases")],
+            x=[round(impresiones), round(clics), round(visitas), round(compras)],
+            textinfo="value+percent initial",
+            marker={"color": ["#C4B5FD", "#A78BFA", "#8B5CF6", "#16A34A"]},
+        ))
+        fig.update_layout(height=320, margin=dict(t=10, b=10, l=10, r=10))
+        st.plotly_chart(fig, use_container_width=True)
+    except Exception:
+        _cf = st.columns(4)
+        _cf[0].metric(T("Impresiones", "Impressions"), f"{impresiones:,.0f}")
+        _cf[1].metric(T("Clics", "Clicks"), f"{clics:,.0f}")
+        _cf[2].metric(T("Visitas", "Visits"), f"{visitas:,.0f}")
+        _cf[3].metric(T("Compras", "Purchases"), f"{compras:,.0f}")
+
+    _m1, _m2, _m3, _m4, _m5 = st.columns(5)
+    _m1.metric("CTR", f"{ctr:.2f}%")
+    _m2.metric("CPC", f"{moneda}{cpc:,.2f}")
+    _m3.metric("CPA", f"{moneda}{cpa:,.2f}")
+    _m4.metric("ROAS", f"{roas:.1f}x")
+    _m5.metric(T("Conv.", "Conv."), f"{cvr:.1f}%")
+
+    _margen_u = precio - float(r.get("costo", 0) or 0)
+    if ctr < 0.8 and impresiones > 0:
+        _diag = T("Tu CTR está bajo: el anuncio no engancha. Prueba otro gancho o creativo.",
+                  "Low CTR: the ad isn't hooking. Try another hook or creative.")
+    elif cvr < 1.0 and visitas > 0:
+        _diag = T("Llega gente pero pocos compran: revisa precio, oferta y tu página de destino.",
+                  "Traffic comes but few buy: check price, offer and your landing page.")
+    elif precio > 0 and cpa > _margen_u > 0:
+        _diag = T("Tu costo por compra supera tu margen: baja el CPA o sube el precio/ticket.",
+                  "Your cost per purchase beats your margin: lower CPA or raise price/ticket.")
+    else:
+        _diag = T("Embudo sano: el cuello de botella no es evidente. Escala con cuidado.",
+                  "Healthy funnel: no obvious bottleneck. Scale carefully.")
+    st.info("🐙 " + _diag)
+
+
 def _tab_resultado(marca, moneda, T, generar_texto=None):
     r = st.session_state.get("gemelo_resultado")
     if not r:
@@ -1405,6 +1487,10 @@ def _tab_resultado(marca, moneda, T, generar_texto=None):
         _cols = st.columns(len(r["asignacion"]))
         for _col, (canal, g) in zip(_cols, r["asignacion"].items()):
             _col.metric(canal, f"{moneda}{g:.0f}")
+
+    # Embudo de marketing (presupuesto y campaña: hay gasto repartible)
+    if r.get("tipo") in ("presupuesto", "campana"):
+        _render_embudo_marketing(r, moneda, T)
 
     # Comparación de precio (solo decisión de precio)
     _comp = r.get("comparacion")
