@@ -8606,6 +8606,26 @@ if _sec_activa == "admin_dashboard":
                 else:
                     st.success("🌐 ¡En vivo en tentakul.com/blog! Refresca la página para verlo.")
 
+            def _blog_subir_imagen(_file, _slug):
+                """Sube una imagen al Storage (bucket 'marcas', carpeta blog/) y
+                devuelve su URL pública. '' si no hay archivo o si falla."""
+                if not _file or not supabase:
+                    return ""
+                if _file.size > 10 * 1024 * 1024:
+                    st.error("La imagen supera los 10MB.")
+                    return ""
+                try:
+                    _ext = (_file.name.split(".")[-1] or "png").lower()
+                    _path = f"blog/{(_slug or 'post')}-{dt.now().strftime('%Y%m%d%H%M%S')}.{_ext}"
+                    supabase.storage.from_("marcas").upload(
+                        _path, _file.getvalue(),
+                        {"content-type": _file.type or "image/png", "upsert": "true"})
+                    return supabase.storage.from_("marcas").get_public_url(_path)
+                except Exception as _e_img_up:
+                    st.error("No se pudo subir la imagen (revisa el bucket 'marcas' en Supabase). Detalle: "
+                             + str(_e_img_up)[:140])
+                    return ""
+
             with st.expander("📝 Blog (crear, editar y borrar posts)"):
                 st.caption("Lo que creas aquí aparece solo en tentakul.com/blog al instante "
                            "(el sitio lo lee en vivo). No necesitas configurar nada más.")
@@ -8618,7 +8638,9 @@ if _sec_activa == "admin_dashboard":
                 _nb_tit = st.text_input("Título", key="adm_nb_tit")
                 _nb_desc = st.text_input("Descripción SEO (1 línea; opcional, se genera sola si la dejas vacía)",
                                          key="adm_nb_desc")
-                _nb_img = st.text_input("URL de imagen (opcional)", key="adm_nb_img")
+                _nb_img_file = st.file_uploader("📷 Sube una imagen desde tu equipo (opcional)",
+                                                type=["png", "jpg", "jpeg", "webp"], key="adm_nb_img_file")
+                _nb_img = st.text_input("…o pega una URL de imagen (opcional)", key="adm_nb_img")
                 _nb_cuerpo = st.text_area("Cuerpo (texto normal, o HTML simple: <p>, <b>, <ul><li>, <h2>)",
                                           key="adm_nb_cuerpo", height=180)
                 _nb_pub = st.checkbox("Publicado", value=True, key="adm_nb_pub")
@@ -8635,9 +8657,10 @@ if _sec_activa == "admin_dashboard":
                                     _slug_nb = f"{_slug_nb}-{dt.now().strftime('%m%d%H%M')}"
                             except Exception:
                                 pass
+                            _img_nb = _blog_subir_imagen(_nb_img_file, _slug_nb) or _nb_img.strip()
                             _row_nb = {
                                 "lang": _nb_lang, "tag": _nb_tag.strip(), "titulo": _nb_tit.strip(),
-                                "cuerpo": _nb_cuerpo, "imagen_url": _nb_img.strip(),
+                                "cuerpo": _nb_cuerpo, "imagen_url": _img_nb,
                                 "orden": int(_nb_orden), "publicado": _nb_pub,
                                 "slug": _slug_nb, "descripcion": _nb_desc.strip(),
                             }
@@ -8670,6 +8693,8 @@ if _sec_activa == "admin_dashboard":
                         _e_cuerpo = st.text_area("Cuerpo", value=_p.get("cuerpo", "") or "",
                                                  key=f"adm_e_cuerpo_{_pid}", height=140)
                         _e_img = st.text_input("Imagen URL", value=_p.get("imagen_url", "") or "", key=f"adm_e_img_{_pid}")
+                        _e_img_file = st.file_uploader("📷 …o sube una imagen nueva", type=["png", "jpg", "jpeg", "webp"],
+                                                       key=f"adm_e_img_file_{_pid}")
                         _cc1, _cc2, _cc3, _cc4 = st.columns([1, 1, 1, 1])
                         _e_orden = _cc1.number_input("Orden", min_value=0, max_value=999,
                                                      value=int(_p.get("orden", 0) or 0), key=f"adm_e_orden_{_pid}")
@@ -8677,9 +8702,10 @@ if _sec_activa == "admin_dashboard":
                         if _cc3.button("💾 Guardar y publicar", key=f"adm_e_save_{_pid}"):
                             try:
                                 _slug_e = (_p.get("slug") or "").strip() or _blog_pub.slugify(_e_tit)
+                                _img_e = _blog_subir_imagen(_e_img_file, _slug_e) or _e_img.strip()
                                 _upd = {
                                     "titulo": _e_tit.strip(), "tag": _e_tag.strip(), "cuerpo": _e_cuerpo,
-                                    "imagen_url": _e_img.strip(), "orden": int(_e_orden), "publicado": _e_pub,
+                                    "imagen_url": _img_e, "orden": int(_e_orden), "publicado": _e_pub,
                                     "descripcion": _e_desc.strip(), "slug": _slug_e,
                                     "updated_at": dt.now().isoformat(),
                                 }
