@@ -22,6 +22,7 @@ from openai import OpenAI as OpenAIClient
 
 # Capa de integraciones (tiendas, analytics) — lógica de red fuera del monolito
 from integrations import stores as _stores
+from integrations import meta_ui as _meta_ui
 from integrations import analytics as _ganalytics
 from integrations import search_console as _gsc
 from integrations import seo as _seo
@@ -185,6 +186,12 @@ try:
                 del st.query_params[_k]
             except Exception:
                 _ignorar_error()
+except Exception:
+    _ignorar_error()
+
+# ── Callback OAuth de Meta Ads (?state=tentaklmeta|<email>) ────────────────
+try:
+    _meta_ui.handle_callback(st, supabase, st.secrets)
 except Exception:
     _ignorar_error()
 
@@ -6742,6 +6749,12 @@ Sé muy específico con los números que ves en la imagen."""
                                 if not _is_en_int else
                                 "⚙ Google OAuth isn't configured yet. Add GOOGLE_OAUTH_CLIENT_ID / CLIENT_SECRET / "
                                 "REDIRECT_URI to secrets."))
+
+            # ── SECCIÓN 1.7 — Meta Ads (Facebook/Instagram) ─────────────────
+            try:
+                _meta_ui.render(st, supabase, st.secrets, _email_int, _is_en_int)
+            except Exception as _e_meta:
+                st.caption("Meta Ads no disponible ahora: " + str(_e_meta)[:120])
 
             # ── SECCIÓN 2 — Conectar mi Tienda ──────────────────────────────
             st.markdown("---")
