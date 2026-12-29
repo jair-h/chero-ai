@@ -1538,6 +1538,29 @@ def _tab_resultado(marca, moneda, T, generar_texto=None):
             st.caption(T("El número y el rango son gratis. La explicación con IA cuesta 1 crédito.",
                          "The number and range are free. The AI explanation costs 1 credit."))
 
+    # ✍️ Del plan a la acción (Etapa 2): el Gemelo crea el contenido del plan
+    if generar_texto and r.get("tipo") in ("presupuesto", "campana"):
+        st.divider()
+        st.markdown("#### ✍️ " + T("Del plan a la acción", "From plan to action"))
+        st.caption(T("El Gemelo ya decidió el reparto; ahora te crea el contenido listo para publicar en cada canal.",
+                     "The Twin already decided the split; now it writes ready-to-publish content for each channel."))
+        _cont_plan = r.get("contenido_plan")
+        if _cont_plan:
+            st.markdown(_cont_plan)
+            _btn_cont = st.button("🔄 " + T("Generar otra versión (2 créditos)", "Generate another version (2 credits)"),
+                                  key="gemelo_contenido_regen", use_container_width=True)
+        else:
+            _btn_cont = st.button("✍️ " + T("Crear el contenido de este plan (2 créditos)", "Create this plan's content (2 credits)"),
+                                  key="gemelo_contenido_btn", use_container_width=True)
+            st.caption(T("Anuncios para Meta, Google y TikTok según tu plan — listos para copiar y pegar.",
+                         "Ads for Meta, Google and TikTok per your plan — ready to copy and paste."))
+        if _btn_cont:
+            if (_cobrar(2) if callable(_cobrar) else True):
+                with st.spinner(T("Creando contenido...", "Creating content...")):
+                    r["contenido_plan"] = _crear_contenido_plan(generar_texto, r, marca, moneda, T)
+                st.session_state["gemelo_resultado"] = r
+                st.rerun()
+
     # 👥 Opinión del equipo (agentes-persona, a pedido; cuesta 2 créditos)
     if generar_texto:
         st.divider()
@@ -1696,6 +1719,57 @@ def _explicar_ia(generar_texto, r, marca, moneda, T):
     try:
         out = generar_texto(prompt, max_out=1200, temperatura=0.3)
         return out or ""
+    except Exception:
+        return ""
+
+
+_CANAL_FMT = {
+    "Meta": "Anuncio para Facebook/Instagram: 1 gancho (primera línea potente), 3-4 líneas de copy que vende y un CTA claro.",
+    "Google": "Anuncio de búsqueda de Google: 3 títulos (máx 30 caracteres c/u) y 2 descripciones (máx 90 c/u).",
+    "TikTok": "Idea de video corto para TikTok/Reels: gancho de 3 segundos + guion de 20-30 seg en viñetas.",
+}
+
+
+def _crear_contenido_plan(generar_texto, r, marca, moneda, T):
+    """Etapa 2 del Gemelo: convierte el PLAN recomendado en contenido LISTO PARA
+    PUBLICAR, por cada canal con presupuesto. El motor ya decidió; la IA redacta."""
+    def _n(x):
+        try:
+            return float(x)
+        except (TypeError, ValueError):
+            return 0.0
+
+    asign = r.get("asignacion") or {}
+    activos = [(c, _n(g)) for c, g in asign.items() if _n(g) > 0]
+    if not activos:
+        _gt = _n(r.get("gasto_total")) or 300.0
+        activos = [("Meta", _gt / 2.0), ("Google", _gt / 2.0)]
+    precio = _n(r.get("precio"))
+    sector = r.get("sector", "")
+    ver = r.get("veredicto", {})
+    _bloques = "\n".join(
+        f"- {c} (presupuesto {moneda}{g:.0f}/sem): {_CANAL_FMT.get(c, 'Anuncio breve con gancho, copy y CTA.')}"
+        for c, g in activos)
+    _mes_es = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+               "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    _hoy = datetime.now()
+    prompt = (
+        "Eres un copywriter de performance marketing. Crea CONTENIDO LISTO PARA PUBLICAR "
+        "a partir de este plan ya decidido. Español claro, orientado a vender. NO inventes "
+        "precios ni datos: usa SOLO los dados.\n"
+        f"- HOY: {_hoy.day} de {_mes_es[_hoy.month - 1]} de {_hoy.year}.\n"
+        f"- Marca/negocio: {marca or 'el negocio'} · Sector: {sector or 'general'}\n"
+        f"- Precio de referencia: {moneda}{precio:.0f}\n"
+        f"- Veredicto del Gemelo: {ver.get('titulo', '')} ({ver.get('razon', '')})\n"
+        "Crea, para CADA canal, el contenido en su formato:\n"
+        f"{_bloques}\n\n"
+        "Formato de salida en markdown: un encabezado '### <Canal>' por canal y debajo su "
+        "contenido. Al final una línea '**Ritmo sugerido:**' con cada cuánto publicar. "
+        "Nada de explicaciones largas: solo el contenido listo para copiar y pegar. "
+        "Solo menciona fechas/temporadas que vengan DESPUÉS de hoy."
+    )
+    try:
+        return generar_texto(prompt, max_out=1600, temperatura=0.6) or ""
     except Exception:
         return ""
 
