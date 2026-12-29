@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cargando artículo… · Tentakul</title>
+<meta name="description" content="Artículo del blog de marketing digital con IA de Tentakul.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/blog/blog.css">
+</head>
+<body>
+<header class="nav"><div class="wrap nav-in">
+  <a class="logo" href="/"><span class="mark">🐙</span> Tentakul</a>
+  <nav class="nav-menu"><a href="/#producto">Producto</a><a href="/#precios">Precios</a><a href="/blog" class="on">Blog</a></nav>
+  <div class="nav-right"><a class="btn btn-primary btn-sm" href="/#precios">Probar gratis</a></div>
+</div></header>
+
+<article class="post wrap wrap-narrow" id="art">
+  <div class="breadcrumb"><a href="/blog">← Blog</a></div>
+  <div class="post-head"><h1>Cargando…</h1></div>
+  <div class="post-body"><p>Un momento…</p></div>
+</article>
+
+<footer class="footer"><div class="wrap">
+  <a class="logo" href="/"><span class="mark">🐙</span> Tentakul</a>
+  <div class="footer-links"><a href="/">Inicio</a><a href="/blog">Blog</a><a href="/#precios">Precios</a><a href="/privacy.html">Privacidad</a><a href="/terms.html">Términos</a></div>
+  <p style="margin-top:1rem">© 2026 Tentakul · Marketing con IA para tu negocio.</p>
+</div></footer>
+
+<script>
+/* Artículo en vivo desde Supabase (sin token) */
+(function(){
+  var SB="https://nnghwfmqdengqzugxpgd.supabase.co";
+  var KEY="sb_publishable_4d0Q3OfV-nEBypK5uqVP2Q_okWwI5Nu";
+  function esc(s){return (s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
+  function cuerpoHtml(txt){
+    txt=txt||"";
+    if(/<(p|h2|h3|ul|ol|li|b|strong|em|br|blockquote|table|img)\b/i.test(txt)) return txt;
+    return txt.split(/\n{2,}/).map(function(par){return "<p>"+esc(par).replace(/\n/g,"<br>")+"</p>";}).join("");
+  }
+  function minutos(txt){var n=((txt||"").replace(/<[^>]+>/g," ").trim().split(/\s+/).filter(Boolean).length); return Math.max(1,Math.round(n/200));}
+  function noEnc(msg){ document.getElementById("art").innerHTML =
+      '<div class="breadcrumb"><a href="/blog">← Blog</a></div>'+
+      '<div class="post-head"><h1>Artículo no encontrado</h1></div>'+
+      '<div class="post-body"><p>'+msg+' <a href="/blog">← Volver al blog</a></p></div>';
+      document.title="Artículo no encontrado · Tentakul"; }
+  var slug=(new URLSearchParams(location.search).get("slug")||"").trim();
+  if(!slug){ noEnc("Falta la dirección del artículo."); return; }
+  fetch(SB+"/rest/v1/blog_posts?select=*&slug=eq."+encodeURIComponent(slug)+"&publicado=eq.true&limit=1",
+        {headers:{apikey:KEY,Authorization:"Bearer "+KEY}})
+   .then(function(r){return r.ok?r.json():[];})
+   .then(function(rows){
+     var p=rows&&rows[0];
+     if(!p){ noEnc("Puede que haya cambiado de dirección."); return; }
+     document.title=p.titulo+" · Tentakul";
+     if(p.lang){ document.documentElement.lang=p.lang; }
+     var md=document.querySelector('meta[name="description"]');
+     if(md){ md.setAttribute("content", p.descripcion || (p.cuerpo||"").replace(/<[^>]+>/g," ").trim().slice(0,155)); }
+     var tag=p.tag?'<span class="tag">'+esc(p.tag)+'</span>':'';
+     var img=p.imagen_url?'<img src="'+encodeURI(p.imagen_url)+'" alt="" style="max-width:100%;border-radius:12px;margin:.6rem 0 1rem;">':'';
+     document.getElementById("art").innerHTML=
+       '<div class="breadcrumb"><a href="/blog">← Blog</a>'+(p.tag?' · '+esc(p.tag):'')+'</div>'+
+       '<div class="post-head">'+tag+'<h1>'+esc(p.titulo)+'</h1>'+
+         '<div class="meta">'+minutos(p.cuerpo)+' min de lectura</div></div>'+
+       '<div class="post-body">'+img+cuerpoHtml(p.cuerpo)+
+         '<div class="cta-box"><h3>Deja de adivinar tu marketing 🐙</h3>'+
+         '<p>Tentakul simula cuánto venderás antes de gastar, y crea tu contenido y campañas con IA.</p>'+
+         '<a class="btn btn-primary" href="/#precios">Probar Tentakul gratis</a></div>'+
+       '</div>';
+   })
+   .catch(function(){ noEnc("No se pudo cargar ahora mismo."); });
+})();
+</script>
+</body>
+</html>
