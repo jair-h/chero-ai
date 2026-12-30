@@ -2446,12 +2446,31 @@ Sé muy específico, como si describieras a una persona real."""
     cliente_ideal = st.text_area(t("cliente_ideal_label"), value=valor_cliente_ideal, height=100)
     st.session_state.cliente_ideal_guardado = cliente_ideal
 
+    # ── Consentimiento del dueño (obligatorio para usar Tentakul) ─────────────
+    _es_perfil = st.session_state.get("lang") != "en"
+    _consent_label = (
+        "Soy responsable de este negocio. Confirmo que los datos que suba son míos o tengo "
+        "permiso para usarlos, y autorizo a Tentakul a procesarlos para darme el servicio y a "
+        "usar datos agregados y anónimos para mejorar sus referencias de sector. Acepto los "
+        "Términos y la Política de Privacidad."
+        if _es_perfil else
+        "I'm responsible for this business. I confirm the data I upload is mine or I have permission "
+        "to use it, and I authorize Tentakul to process it to provide the service and to use "
+        "aggregated, anonymous data to improve its sector references. I accept the Terms and Privacy Policy.")
+    _consent_perfil = st.checkbox(_consent_label,
+                                  value=bool(st.session_state.get("consentimiento_ok")),
+                                  key="perfil_consent")
+
     if st.button(t("guardar_perfil")):
         user_email = (st.session_state.get("user_email") or "").strip().lower()
         if not user_email:
             st.warning("Ingresa tu email primero para guardar el perfil.")
         elif not re.match(r'^[^@]+@[^@]+\.[^@]+$', user_email):
             st.error("Ingresa un email v\u00e1lido. Ej: tunombre@gmail.com")
+        elif not _consent_perfil:
+            st.warning("Marca la casilla de responsabilidad y términos para guardar tu negocio."
+                       if _es_perfil else
+                       "Tick the responsibility and terms box to save your business.")
         else:
             try:
                 db_upsert_perfil_negocio(
@@ -2471,6 +2490,13 @@ Sé muy específico, como si describieras a una persona real."""
                 st.session_state.cliente_ideal_guardado = cliente_ideal
                 db_guardar_asset_marca(user_email, "colores_marca",
                                        (st.session_state.get("colores_marca") or "").strip())
+                # Registrar el consentimiento del dueño (auditable). No rompe el guardado.
+                try:
+                    supabase.table("consentimientos").insert(
+                        {"user_email": user_email, "aceptado": True, "version": "v1"}).execute()
+                except Exception:
+                    _ignorar_error()
+                st.session_state["consentimiento_ok"] = True
                 st.success("✅ Perfil guardado correctamente.")
             except Exception as e:
                 st.error("No se pudo guardar el perfil.")
