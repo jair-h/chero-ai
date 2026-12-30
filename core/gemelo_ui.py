@@ -792,6 +792,76 @@ def _mapear_columnas_excel(df_raw):
     return out, deteccion
 
 
+def _render_que_tan_bien(semanas, sector_key, moneda, T):
+    """Panel estilo Harvard: compara TUS números reales con la referencia de tu
+    sector y da un puntaje 0-100.
+
+    Honesto: la referencia es un estimado de industria (BENCHMARKS_SECTOR), NO
+    data en vivo. Cuando Tentakul tenga más negocios del mismo sector, este
+    puntaje se comparará contra el promedio real del sector (v2, el moat).
+    """
+    _val = [s for s in (semanas or [])
+            if sum((s.get("gasto") or {}).values()) > 0 and s.get("ventas", 0) > 0 and s.get("precio", 0) > 0]
+    if len(_val) < 2:
+        return
+    gasto_tot = sum(sum(s["gasto"].values()) for s in _val)
+    ingresos_tot = sum(s["ventas"] * s["precio"] for s in _val)
+    ventas_tot = sum(s["ventas"] for s in _val)
+    if gasto_tot <= 0 or ventas_tot <= 0:
+        return
+    roas_real = ingresos_tot / gasto_tot
+    cpa_real = gasto_tot / ventas_tot
+    ticket = ingresos_tot / ventas_tot
+    _bench = G.BENCHMARKS_SECTOR.get(sector_key) or G.BENCHMARKS_SECTOR[G.SECTOR_DEFAULT]
+    _roas_ref = sum(_bench["roas_canal"].values()) / len(_bench["roas_canal"])
+    _ratio = (roas_real / _roas_ref) if _roas_ref else 0.0
+    score = max(0, min(100, round(70 * _ratio)))  # estar al nivel del sector = 70
+
+    if score >= 75:
+        _emo, _txt = "🟢", T("Excelente — por encima de tu sector", "Excellent — above your sector")
+    elif score >= 50:
+        _emo, _txt = "🟡", T("En camino — cerca de tu sector", "On track — near your sector")
+    else:
+        _emo, _txt = "🔴", T("Por debajo de tu sector — hay mucho por ganar", "Below your sector — lots to gain")
+
+    st.divider()
+    st.markdown("### 🎓 " + T("¿Qué tan bien estás?", "How well are you doing?"))
+    st.caption(T("Tus números reales de las últimas semanas, comparados con la referencia de tu sector.",
+                 "Your real numbers from recent weeks, compared with your sector's reference."))
+    _m1, _m2, _m3 = st.columns(3)
+    _m1.metric(T("Tu puntaje", "Your score"), f"{score}/100", _emo)
+    _m2.metric(T("Tu ROAS real", "Your real ROAS"), f"{roas_real:.2f}x",
+               f"{(roas_real - _roas_ref):+.2f} " + T("vs sector", "vs sector"))
+    _m3.metric(T("Costo por venta", "Cost per sale"), f"{moneda} {cpa_real:,.0f}")
+    try:
+        st.progress(int(score))
+    except Exception:
+        pass
+    st.markdown(f"**{_emo} {_txt}.** "
+                + T(f"Referencia del sector: ROAS ~{_roas_ref:.1f}x · ticket real {moneda} {ticket:,.0f}.",
+                    f"Sector reference: ROAS ~{_roas_ref:.1f}x · real ticket {moneda} {ticket:,.0f}."))
+
+    _tips = []
+    if roas_real < _roas_ref:
+        _tips.append(T("Tu retorno está por debajo del sector: baja tu costo por venta afinando "
+                       "segmentación y creativos, o sube el ticket con combos/upsell.",
+                       "Your return is below sector: lower cost per sale with better targeting/creatives, "
+                       "or raise the ticket with bundles/upsell."))
+    else:
+        _tips.append(T("Tu retorno supera al sector: es momento de escalar presupuesto manteniendo el ROAS.",
+                       "Your return beats the sector: time to scale budget while holding ROAS."))
+    _tips.append(T(f"Tu ticket promedio es {moneda} {ticket:,.0f}. Subirlo 10-15% con combos sube tu "
+                   "ROAS sin gastar más en ads.",
+                   f"Your average ticket is {moneda} {ticket:,.0f}. Raising it 10-15% with bundles lifts "
+                   "ROAS with no extra ad spend."))
+    for _t in _tips[:2]:
+        st.markdown("- " + _t)
+    st.caption("ℹ️ " + T("La referencia es un estimado de industria. Cuando Tentakul tenga más negocios "
+                         "como el tuyo, este puntaje se comparará con datos reales de tu sector.",
+                         "The reference is an industry estimate. As Tentakul gathers more businesses like "
+                         "yours, this score will compare against real sector data."))
+
+
 def _tab_datos(supabase, user_email, moneda, T, log):
     import pandas as pd
 
@@ -918,6 +988,12 @@ def _tab_datos(supabase, user_email, moneda, T, log):
             st.caption(T("Añade más semanas con ventas y gasto para afinar el plan.",
                          "Add more weeks with sales and spend to refine the plan."))
             log(_e_plan)
+
+        # 🎓 ¿Qué tan bien estás? (estilo Harvard) — usa TUS datos reales
+        try:
+            _render_que_tan_bien(_sem_actual, _sector_plan, moneda, T)
+        except Exception as _e_qb:
+            log(_e_qb)
 
 
 _DECISIONES = {
