@@ -66,6 +66,7 @@ from core import planes_reco as _planes_reco
 
 # Publicador del blog (dashboard -> HTML estático en el repo -> Cloudflare Pages)
 from core import blog_publisher as _blog_pub
+from core import onboarding as _onb
 
 # ✅ SIEMPRE PRIMERO: configuración de página
 st.set_page_config(page_title="Tentakul", page_icon="🐙", layout="wide")
@@ -3705,8 +3706,30 @@ if _sec_activa == "inicio":
     if cliente_activo_nombre:
         st.info(f"👤 Cliente activo: {cliente_activo_nombre}")
 
-    if not st.session_state.get("nicho_guardado") and not st.session_state.get("producto_servicio"):
-        st.markdown(t("onboarding"))
+    try:
+        _es_onb = st.session_state.get("lang") != "en"
+        _onb_pasos = [
+            {"titulo": "Crea tu cuenta" if _es_onb else "Create your account",
+             "desc": "Regístrate con tu correo o entra con Google." if _es_onb else "Sign up with email or Google.",
+             "hecho": bool(st.session_state.get("user_email"))},
+            {"titulo": "Configura tu negocio" if _es_onb else "Set up your business",
+             "desc": "Marca, rubro y qué vendes — así todo se personaliza." if _es_onb else "Brand, niche and what you sell.",
+             "hecho": bool(st.session_state.get("nicho_guardado") or st.session_state.get("producto_servicio"))},
+            {"titulo": "Tu 1ª simulación en el Gemelo" if _es_onb else "Your 1st Twin simulation",
+             "desc": "Pon tu presupuesto y mira cuánto venderás." if _es_onb else "Enter your budget and see your sales.",
+             "hecho": bool(st.session_state.get("gemelo_resultado"))},
+            {"titulo": "Carga o conecta tus datos" if _es_onb else "Load or connect your data",
+             "desc": "Sube tu Excel de ventas o conecta Meta/Analytics para datos reales."
+                     if _es_onb else "Upload your sales Excel or connect Meta/Analytics for real data.",
+             "hecho": bool(st.session_state.get("gemelo_semanas") or st.session_state.get("gemelo_df") is not None)},
+        ]
+        if not all(_p["hecho"] for _p in _onb_pasos):
+            _onb.render(st, _onb_pasos,
+                        titulo=("🚀 Primeros pasos" if _es_onb else "🚀 Getting started"),
+                        completo_txt=("🎉 ¡Listo! Ya configuraste lo esencial." if _es_onb
+                                      else "🎉 Done! You've set up the essentials."))
+    except Exception:
+        _ignorar_error()
 
 if _sec_activa == "inicio" and _opcion_activa == "acciones":
     st.markdown(t("rec_inteligente"))
