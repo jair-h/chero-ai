@@ -3715,13 +3715,14 @@ if _sec_activa == "inicio":
             {"titulo": "Configura tu negocio" if _es_onb else "Set up your business",
              "desc": "Marca, rubro y qué vendes — así todo se personaliza." if _es_onb else "Brand, niche and what you sell.",
              "hecho": bool(st.session_state.get("nicho_guardado") or st.session_state.get("producto_servicio"))},
-            {"titulo": "Tu 1ª simulación en el Gemelo" if _es_onb else "Your 1st Twin simulation",
-             "desc": "Pon tu presupuesto y mira cuánto venderás." if _es_onb else "Enter your budget and see your sales.",
-             "hecho": bool(st.session_state.get("gemelo_resultado"))},
             {"titulo": "Carga o conecta tus datos" if _es_onb else "Load or connect your data",
-             "desc": "Sube tu Excel de ventas o conecta Meta/Analytics para datos reales."
-                     if _es_onb else "Upload your sales Excel or connect Meta/Analytics for real data.",
+             "desc": "Sube tu Excel de ventas o conecta Meta/Analytics — así todo trabaja con datos reales."
+                     if _es_onb else "Upload your sales Excel or connect Meta/Analytics — so everything runs on real data.",
              "hecho": bool(st.session_state.get("gemelo_semanas") or st.session_state.get("gemelo_df") is not None)},
+            {"titulo": "Tu 1ª simulación en el Gemelo" if _es_onb else "Your 1st Twin simulation",
+             "desc": "Mira cuánto venderás (funciona aún sin datos, con estimado del sector)."
+                     if _es_onb else "See how much you'll sell (works even without data, via sector estimate).",
+             "hecho": bool(st.session_state.get("gemelo_resultado"))},
         ]
         if not all(_p["hecho"] for _p in _onb_pasos):
             _onb.render(st, _onb_pasos,
