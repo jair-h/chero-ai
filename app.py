@@ -3724,7 +3724,12 @@ if _sec_activa == "inicio":
                      if _es_onb else "See how much you'll sell (works even without data, via sector estimate).",
              "hecho": bool(st.session_state.get("gemelo_resultado"))},
         ]
-        if not all(_p["hecho"] for _p in _onb_pasos):
+        # La guía se muestra solo mientras el usuario NO termine el setup esencial
+        # (cuenta + negocio). Esas dos señales se guardan en la base y se cargan en
+        # cada login, así que una vez configurado NO vuelve a aparecer nunca.
+        _setup_ok = bool(st.session_state.get("user_email")) and bool(
+            st.session_state.get("nicho_guardado") or st.session_state.get("producto_servicio"))
+        if not _setup_ok:
             _onb.render(st, _onb_pasos,
                         titulo=("🚀 Primeros pasos" if _es_onb else "🚀 Getting started"),
                         completo_txt=("🎉 ¡Listo! Ya configuraste lo esencial." if _es_onb
