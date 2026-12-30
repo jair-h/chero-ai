@@ -67,6 +67,7 @@ from core import planes_reco as _planes_reco
 # Publicador del blog (dashboard -> HTML estático en el repo -> Cloudflare Pages)
 from core import blog_publisher as _blog_pub
 from core import onboarding as _onb
+from core import geo_abm as _geoabm
 
 # ✅ SIEMPRE PRIMERO: configuración de página
 st.set_page_config(page_title="Tentakul", page_icon="🐙", layout="wide")
@@ -4851,6 +4852,52 @@ Completa todas las secciones. No cortes el texto a la mitad."""
         if st.session_state.get("_ed_storytelling"):
             st.markdown(st.session_state["_ed_storytelling"])
             _panel_edicion(st.session_state["_ed_storytelling"], "storytelling", max_tokens=8000)
+
+    elif opcion_mkt == "GEO":
+        st.write("🤖 Haz que **ChatGPT, Google AI y Perplexity te MENCIONEN** cuando tu cliente les pregunte por tu rubro. Es el nuevo SEO, para respuestas de IA.")
+        _geo_tema = st.text_input("¿Sobre qué tema/pregunta quieres que la IA te cite?",
+                                  placeholder="Ej: mejores zapatillas para correr en Lima")
+        if st.button("Crear contenido GEO (2 Créditos)"):
+            if verificar_creditos(2):
+                _p_geo = _geoabm.prompt_geo(
+                    st.session_state.get("marca_guardada", "") or nombre_marca,
+                    st.session_state.get("nicho_guardado", "") or nicho,
+                    st.session_state.get("producto_servicio", "") or producto_servicio,
+                    st.session_state.get("pais_guardado", "") or pais,
+                    st.session_state.get("cliente_ideal_guardado", "") or cliente_ideal,
+                    _geo_tema)
+                texto = generar_texto(_p_geo, max_out=6000)
+                email_tab = (st.session_state.get("user_email") or "").strip().lower()
+                if email_tab:
+                    guardar_reporte(email_tab, "geo", f"GEO - {nombre_marca}", texto)
+                consumir(2)
+                st.session_state["_ed_geo"] = texto
+        if st.session_state.get("_ed_geo"):
+            st.markdown(st.session_state["_ed_geo"])
+            _panel_edicion(st.session_state["_ed_geo"], "geo", max_tokens=6000)
+
+    elif opcion_mkt == "ABM":
+        st.write("🎯 **ABM**: en vez de atraer a muchos, le apuntas a **empresas específicas** (B2B) con mensajes personalizados por cuenta. Ideal si vendes a otras empresas.")
+        _abm_emp = st.text_area("Empresas objetivo (una por línea). Si no tienes, déjalo vacío y te ayudo a armar la lista.",
+                                placeholder="Ej:\nCafé Lima SAC\nSupermercados Andes\nHotel Costa Verde", height=100)
+        if st.button("Crear plan ABM (2 Créditos)"):
+            if verificar_creditos(2):
+                _p_abm = _geoabm.prompt_abm(
+                    st.session_state.get("marca_guardada", "") or nombre_marca,
+                    st.session_state.get("nicho_guardado", "") or nicho,
+                    st.session_state.get("producto_servicio", "") or producto_servicio,
+                    st.session_state.get("pais_guardado", "") or pais,
+                    st.session_state.get("cliente_ideal_guardado", "") or cliente_ideal,
+                    _abm_emp)
+                texto = generar_texto(_p_abm, max_out=7000)
+                email_tab = (st.session_state.get("user_email") or "").strip().lower()
+                if email_tab:
+                    guardar_reporte(email_tab, "abm", f"ABM - {nombre_marca}", texto)
+                consumir(2)
+                st.session_state["_ed_abm"] = texto
+        if st.session_state.get("_ed_abm"):
+            st.markdown(st.session_state["_ed_abm"])
+            _panel_edicion(st.session_state["_ed_abm"], "abm", max_tokens=7000)
 
     elif opcion_mkt == "Plan de Crisis":
         st.write("Prepara una respuesta inteligente ante comentarios negativos o situaciones delicadas.")
